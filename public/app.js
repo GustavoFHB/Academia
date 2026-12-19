@@ -7,7 +7,7 @@ const SEM_LONGA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 
 
 const estado = {
   me: null, hoje: null, usuarios: null, painel: null,
-  mes: null, diaSelecionado: null,
+  mes: null,
   reg: null, instalarEvento: null,
 };
 
@@ -75,9 +75,10 @@ window.addEventListener('hashchange', rotear);
 
 async function rotear() {
   if (!estado.me) return renderLogin();
-  const rota = location.hash.replace('#/', '') || 'inicio';
+  const [rota, qs] = (location.hash.replace('#/', '') || 'inicio').split('?');
+  const params = new URLSearchParams(qs || '');
   try {
-    if (rota === 'registrar') await abrirRegistrar();
+    if (rota === 'registrar') await abrirRegistrar(params.get('data'));
     else if (rota === 'estatisticas') await abrirEstatisticas();
     else await abrirInicio();
   } catch (e) {
@@ -210,22 +211,18 @@ function renderInicio() {
       <div class="sequencia">${icone.fogo}<span>${textoSeq}</span></div>
     </section>
     <div style="display:flex;flex-direction:column;gap:6px">
-      <button type="button" class="btn-principal" id="btn-hoje" style="background:${p.marcado_hoje ? esc(eu?.cor) : ''}">
+      <a href="#/registrar" class="btn-principal" style="text-decoration:none;background:${p.marcado_hoje ? esc(eu?.cor) : ''}">
         ${icone.check}${p.marcado_hoje ? 'Treino de hoje marcado' : 'Marcar treino de hoje'}
-      </button>
-      <a href="#/registrar" class="btn-link">Registrar com detalhes ou outro dia</a>
+      </a>
+      <span class="dica" style="text-align:center">Toque num dia do calendário para ver ou alterar.</span>
     </div>
     ${calendario(p)}
   </main>${nav('inicio')}`;
 
-  document.getElementById('btn-hoje').onclick = alternarHoje;
   document.getElementById('mes-ant').onclick = () => trocarMes(-1);
   document.getElementById('mes-prox').onclick = () => trocarMes(1);
   $app.querySelectorAll('.dia[data-data]').forEach((b) => {
-    b.onclick = () => {
-      estado.diaSelecionado = estado.diaSelecionado === b.dataset.data ? null : b.dataset.data;
-      renderInicio();
-    };
+    b.onclick = () => { location.hash = '#/registrar?data=' + b.dataset.data; };
   });
   ligarBannerInstalar();
 }
@@ -246,7 +243,6 @@ function calendario(p) {
     if (lista.length) classes.push('treinou');
     if (iso === hoje) classes.push('hoje');
     if (iso > hoje) classes.push('futuro');
-    if (iso === estado.diaSelecionado) classes.push('selecionado');
     const pontos = p.usuarios.filter((u) => lista.some((c) => c.usuario_id === u.id))
       .map((u) => `<span style="background:${esc(u.cor)}"></span>`).join('');
     const quem = p.usuarios.filter((u) => lista.some((c) => c.usuario_id === u.id)).map((u) => u.nome).join(' e ');
@@ -254,17 +250,6 @@ function calendario(p) {
     celulas += iso > hoje
       ? `<span class="${classes.join(' ')}">${d}<span class="pontos"></span></span>`
       : `<button type="button" class="${classes.join(' ')}" data-data="${iso}" aria-label="${esc(rotulo)}">${d}<span class="pontos">${pontos}</span></button>`;
-  }
-
-  let detalhe = '';
-  if (estado.diaSelecionado && estado.diaSelecionado.startsWith(p.mes)) {
-    const lista = porData[estado.diaSelecionado] || [];
-    const titulo = `${SEM_LONGA[diaSemana(estado.diaSelecionado)]}, ${Number(estado.diaSelecionado.slice(8))}`;
-    detalhe = `<div class="detalhe"><strong>${titulo}</strong>${lista.length ? lista.map((c) => {
-      const u = usuario(c.usuario_id);
-      const extra = [c.tipos.join(', '), c.nota].filter(Boolean).map(esc).join(' — ');
-      return `<div class="detalhe-item"><span class="ponto" style="background:${esc(u?.cor)}"></span><span><strong>${esc(u?.nome)}</strong>${extra ? ': ' + extra : ' treinou'}</span></div>`;
-    }).join('') : '<span class="vazio">Ninguém treinou nesse dia.</span>'}</div>`;
   }
 
   const legenda = p.usuarios.map((u) => `<span><i style="background:${esc(u.cor)}"></i>${esc(u.nome)}</span>`).join('');
@@ -277,51 +262,46 @@ function calendario(p) {
     <div class="cal-semana" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
     <div class="cal-grade">${celulas}</div>
     <div class="legenda">${legenda}<span><i style="border:2px solid #17171A;width:10px;height:10px;border-radius:3px;box-sizing:border-box"></i>Hoje</span></div>
-    ${detalhe}
   </section>`;
 }
 
 async function trocarMes(n) {
-  estado.diaSelecionado = null;
   try {
     await carregarPainel(somarMes(estado.mes, n));
     renderInicio();
   } catch (e) { if (e.message !== 'sessao') toast(e.message); }
 }
 
-async function alternarHoje() {
-  const btn = document.getElementById('btn-hoje');
-  btn.disabled = true;
-  try {
-    if (estado.painel.marcado_hoje) {
-      await api('/api/checkins/' + estado.hoje, { method: 'DELETE' });
-      toast('Marcação de hoje removida');
-    } else {
-      await api('/api/checkins', { method: 'POST', body: {} });
-      toast('Boa! Treino marcado 💪');
-    }
-    await carregarPainel(estado.mes);
-    renderInicio();
-  } catch (e) {
-    btn.disabled = false;
-    if (e.message !== 'sessao') toast(e.message);
-  }
-}
-
 // ---------- Registrar ----------
 
-async function abrirRegistrar() {
+const editavel = (iso) => iso <= estado.hoje && iso >= somarDias(estado.hoje, -7);
+
+async function abrirRegistrar(dataParam) {
   if (!estado.painel) {
     tela('<p class="carregando">Carregando…</p>', 'registrar');
     await carregarPainel();
   }
-  estado.reg = { data: estado.hoje };
+  const valida = /^\d{4}-\d{2}-\d{2}$/.test(dataParam || '') && dataParam <= estado.hoje;
+  const data = valida ? dataParam : estado.hoje;
+  // garante que o mês desse dia está carregado (para ver a nota e o treino da outra pessoa)
+  if (data.slice(0, 7) !== estado.painel.mes) await carregarPainel(data.slice(0, 7));
+  estado.reg = { data };
   carregarRegistroDoDia();
   renderRegistrar();
 }
 
+function checkinsDoDia(iso) {
+  const p = estado.painel;
+  const lista = p.checkins.filter((c) => c.data === iso);
+  // dias da janela de 7 dias que caem em outro mês vêm de meus_recentes
+  p.meus_recentes.forEach((c) => {
+    if (c.data === iso && !lista.some((x) => x.usuario_id === c.usuario_id)) lista.push(c);
+  });
+  return lista;
+}
+
 function carregarRegistroDoDia() {
-  const ex = estado.painel.meus_recentes.find((c) => c.data === estado.reg.data);
+  const ex = checkinsDoDia(estado.reg.data).find((c) => c.usuario_id === estado.me);
   estado.reg.existente = !!ex;
   estado.reg.tipos = ex ? [...ex.tipos] : [];
   estado.reg.nota = ex ? ex.nota : '';
@@ -331,7 +311,9 @@ function renderRegistrar() {
   const r = estado.reg;
   const hoje = estado.hoje;
   const eu = usuario(estado.me);
+  const pode = editavel(r.data);
   const marcados = new Set(estado.painel.meus_recentes.map((c) => c.data));
+  const diaLongo = `${r.data === hoje ? 'Hoje' : SEM_LONGA[diaSemana(r.data)]}, ${Number(r.data.slice(8))} de ${MESES[Number(r.data.slice(5, 7)) - 1]}`;
 
   let chips = '';
   for (let i = 0; i <= 7; i++) {
@@ -342,36 +324,64 @@ function renderRegistrar() {
     </button>`;
   }
 
+  const outros = checkinsDoDia(r.data).filter((c) => c.usuario_id !== estado.me);
+  const blocoOutros = outros.map((c) => {
+    const u = usuario(c.usuario_id);
+    const extra = [c.tipos.join(', '), c.nota].filter(Boolean).map(esc).join(' — ');
+    return `<div class="detalhe-item"><span class="ponto" style="background:${esc(u?.cor)}"></span><span><strong>${esc(u?.nome)}</strong> treinou${extra ? ': ' + extra : ''}</span></div>`;
+  }).join('');
+
+  const meuResumo = r.existente
+    ? `<div class="detalhe-item"><span class="ponto" style="background:${esc(eu?.cor)}"></span><span><strong>Você</strong> treinou${[r.tipos.join(', '), r.nota].filter(Boolean).length ? ': ' + [r.tipos.join(', '), r.nota].filter(Boolean).map(esc).join(' — ') : ''}</span></div>`
+    : '<span class="vazio">Você não registrou treino nesse dia.</span>';
+
   const tipos = TIPOS.map((t) =>
     `<button type="button" class="chip-tipo" data-tipo="${esc(t)}" aria-pressed="${r.tipos.includes(t)}">${esc(t)}</button>`
   ).join('');
 
-  const rotuloData = r.data === hoje ? 'de hoje' : `de ${SEM_CURTA[diaSemana(r.data)].toLowerCase()}, ${Number(r.data.slice(8))}`;
-
-  tela(`
-    <h1 class="titulo">Registrar treino</h1>
-    <div class="campo">
-      <span class="campo-titulo">Quando?</span>
-      <div class="dias-chips">${chips}</div>
-      <p class="dica">Dá pra marcar até 7 dias para trás. Sem trapaça na competição.</p>
-    </div>
+  const formulario = pode ? `
     <div class="campo">
       <span class="campo-titulo">O que você treinou? <span>(opcional)</span></span>
       <div class="tipos">${tipos}</div>
     </div>
     <div class="campo">
-      <label for="nota" class="campo-titulo">Nota rápida <span>(opcional)</span></label>
+      <label for="nota" class="campo-titulo">Nota <span>(opcional)</span></label>
       <textarea id="nota" rows="3" maxlength="280" placeholder="Ex.: bati recorde no agachamento">${esc(r.nota)}</textarea>
     </div>
-    <button type="button" class="btn-principal" id="salvar">${r.existente ? 'Atualizar' : 'Salvar'} treino ${rotuloData}</button>
-    ${r.existente ? '<button type="button" class="btn-secundario" id="remover">Remover esse dia</button>' : ''}
+    <button type="button" class="btn-principal" id="salvar">${icone.check}${r.existente ? 'Salvar alterações' : 'Marcar treino nesse dia'}</button>
+    ${r.existente ? '<button type="button" class="btn-secundario" id="remover">Tirar treino desse dia</button>' : ''}
+  ` : `
+    <section class="card">${meuResumo}</section>
+    <p class="dica">Esse dia passou do limite de 7 dias, então não dá mais pra alterar.</p>
+  `;
+
+  tela(`
+    <div class="topo">
+      <a href="#/inicio" class="btn-icone" aria-label="Voltar" style="color:inherit;margin-left:-10px">${icone.esq}</a>
+      <div style="flex:1">
+        <div class="data">${r.existente ? 'Treino registrado' : 'Sem treino registrado'}</div>
+        <h1 class="titulo" style="font-size:24px">${diaLongo}</h1>
+      </div>
+    </div>
+    ${pode ? `<div class="campo">
+      <span class="campo-titulo">Dia</span>
+      <div class="dias-chips">${chips}</div>
+      <p class="dica">Dá pra marcar ou alterar até 7 dias para trás.</p>
+    </div>` : ''}
+    ${outros.length ? `<section class="card"><span class="card-titulo">Também nesse dia</span>${blocoOutros}</section>` : ''}
+    ${formulario}
   `, 'registrar');
+
+  $app.querySelectorAll('.chip-dia').forEach((b) => {
+    b.onclick = async () => {
+      if (b.dataset.data.slice(0, 7) !== estado.painel.mes) await carregarPainel(b.dataset.data.slice(0, 7));
+      r.data = b.dataset.data; carregarRegistroDoDia(); renderRegistrar();
+    };
+  });
+  if (!pode) return;
 
   const nota = document.getElementById('nota');
   nota.oninput = () => { r.nota = nota.value; };
-  $app.querySelectorAll('.chip-dia').forEach((b) => {
-    b.onclick = () => { r.data = b.dataset.data; carregarRegistroDoDia(); renderRegistrar(); };
-  });
   $app.querySelectorAll('.chip-tipo').forEach((b) => {
     b.onclick = () => {
       const t = b.dataset.tipo;
@@ -380,22 +390,24 @@ function renderRegistrar() {
     };
   });
   document.getElementById('salvar').onclick = async (ev) => {
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget;
+    btn.disabled = true;
     try {
       await api('/api/checkins', { method: 'POST', body: { data: r.data, tipos: r.tipos, nota: r.nota } });
-      toast('Treino salvo 💪');
-      estado.mes = null;
+      toast(r.existente ? 'Treino atualizado' : 'Boa! Treino marcado 💪');
+      estado.mes = r.data.slice(0, 7);
       location.hash = '#/inicio';
-    } catch (e) { ev.currentTarget.disabled = false; if (e.message !== 'sessao') toast(e.message); }
+    } catch (e) { btn.disabled = false; if (e.message !== 'sessao') toast(e.message); }
   };
   const remover = document.getElementById('remover');
   if (remover) remover.onclick = async () => {
+    remover.disabled = true;
     try {
       await api('/api/checkins/' + r.data, { method: 'DELETE' });
-      toast('Dia removido');
-      estado.mes = null;
+      toast('Treino removido desse dia');
+      estado.mes = r.data.slice(0, 7);
       location.hash = '#/inicio';
-    } catch (e) { if (e.message !== 'sessao') toast(e.message); }
+    } catch (e) { remover.disabled = false; if (e.message !== 'sessao') toast(e.message); }
   };
 }
 
@@ -465,7 +477,8 @@ const bannerFechado = () => { try { return localStorage.getItem('qfh_banner') ==
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   estado.instalarEvento = e;
-  if (estado.painel && location.hash.replace('#/', '') !== 'registrar') renderInicio();
+  const rota = location.hash.replace('#/', '').split('?')[0] || 'inicio';
+  if (estado.painel && rota === 'inicio') renderInicio();
 });
 
 function bannerInstalar() {
