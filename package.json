@@ -1,0 +1,17 @@
+{
+  "name": "quem-foi-hoje",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply quem-foi-hoje --local",
+    "db:migrate:remote": "wrangler d1 migrations apply quem-foi-hoje --remote",
+    "db:seed:local": "wrangler d1 execute quem-foi-hoje --local --file=seed.sql",
+    "db:seed:remote": "wrangler d1 execute quem-foi-hoje --remote --file=seed.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

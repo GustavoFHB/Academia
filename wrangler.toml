@@ -1,0 +1,14 @@
+name = "quem-foi-hoje"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Arquivos do front (HTML/CSS/JS/PWA). Rotas /api/* caem no Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "quem-foi-hoje"
+database_id = "COLE_AQUI_O_ID_DO_D1"   # sai do comando: npx wrangler d1 create quem-foi-hoje
+migrations_dir = "migrations"
