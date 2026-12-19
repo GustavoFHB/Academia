@@ -10,5 +10,5 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "quem-foi-hoje"
-database_id = "COLE_AQUI_O_ID_DO_D1"   # sai do comando: npx wrangler d1 create quem-foi-hoje
+database_id = "c69c4415-5c6f-417f-a551-6af48a9f1f71"
 migrations_dir = "migrations"
