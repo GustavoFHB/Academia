@@ -1,7 +1,7 @@
 // Service worker: deixa o app instalável e abrindo rápido.
 // Arquivos do app: rede primeiro, cache como reserva (sempre pega a versão nova).
 // API: sempre rede (os dados precisam estar atualizados).
-const CACHE = 'qfh-v2';
+const CACHE = 'qfh-v3';
 const ARQUIVOS = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((resp) => {
         const copia = resp.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copia));

@@ -507,8 +507,20 @@ function ligarBannerInstalar() {
   };
 }
 
+// Atualização automática: quando sai versão nova, o app recarrega sozinho.
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  const tinhaControle = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('/sw.js').then((reg) => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+    });
+  }).catch(() => {});
+  let recarregando = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!tinhaControle || recarregando) return;
+    recarregando = true;
+    location.reload();
+  });
 }
 
 iniciar();
