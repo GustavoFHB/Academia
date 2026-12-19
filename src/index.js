@@ -255,7 +255,7 @@ const deHex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
 async function hashPin(pin, saltHex) {
   const chave = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: deHex(saltHex), iterations: 100000, hash: 'SHA-256' }, chave, 256
+    { name: 'PBKDF2', salt: deHex(saltHex), iterations: 10000, hash: 'SHA-256' }, chave, 256
   );
   return hex(bits);
 }

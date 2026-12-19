@@ -17,7 +17,7 @@ if (!/^#[0-9a-fA-F]{6}$/.test(cor)) {
 
 const salt = crypto.getRandomValues(new Uint8Array(16));
 const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
-const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, chave, 256);
+const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 10000, hash: 'SHA-256' }, chave, 256);
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const esc = (s) => s.replace(/'/g, "''");
